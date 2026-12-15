@@ -1,0 +1,73 @@
+name: TSE expanded GLib Linux P2
+on:
+  push:
+    branches: [research/tse-expanded-glib-linux-p2-20261215]
+    paths:
+      - '.github/workflows/research-glib-linux-p2.yml'
+permissions:
+  contents: read
+jobs:
+  archive-p1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Preserve exact audited P1 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=benchmarks/research/full-v420-academic-evidence/results/expanded-linux-p1
+          mkdir -p "$dest"
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/RXY712200/LayerKeySort/actions/artifacts/16891778417/zip" -o "$dest/01c-linux-p1.zip"
+          echo "701475fc552e34d86da13dca6203819074e875cb960fff1aedee51ebe7fa30ae  $dest/01c-linux-p1.zip" | sha256sum -c -
+          unzip -p "$dest/01c-linux-p1.zip" glib-overall-linux-results/raw.csv > "$dest/raw.csv"
+          echo "f64ee568589442b336f501842e605589877d68e02c87835769089bb76b0326ba  $dest/raw.csv" | sha256sum -c -
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$dest/01c-linux-p1.zip" "$dest/raw.csv"
+          git commit -m "research: preserve audited Linux P1 artifact"
+          git push origin HEAD:refs/heads/research/tse-expanded-glib-linux-p2-20261215
+  native-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Native build prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y ninja-build pkg-config libffi-dev libpcre2-dev zlib1g-dev gettext python3-venv
+      - name: Capture host and package provenance
+        run: |
+          mkdir -p build/glib-overall-linux-p2-results
+          out=build/glib-overall-linux-p2-results
+          uname -a > "$out/uname.txt"
+          cat /etc/os-release > "$out/os-release.txt"
+          dpkg-query -W > "$out/dpkg-versions.txt"
+          gcc --version > "$out/gcc-version.txt"
+          printf 'ImageOS=%s\nImageVersion=%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" > "$out/runner-image.txt"
+          cp benchmarks/research/full-v420-academic-evidence/{benchmark.c,run.py,run_100.py,linux_100.sh} "$out/"
+      - name: Build actual GLib and run fixed-input stability campaign
+        timeout-minutes: 330
+        run: bash benchmarks/research/full-v420-academic-evidence/linux_100.sh
+      - name: Record tools
+        if: always()
+        run: |
+          out=build/glib-overall-linux-p2-results
+          mkdir -p "$out"
+          if test -x build/glib-overall-deps/tooling/bin/pip; then
+            build/glib-overall-deps/tooling/bin/pip freeze > "$out/tooling-versions.txt"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-glib-linux-p2
+          path: |
+            build/glib-overall-linux-p2-results/
+            build/glib-overall-deps/glib-build/meson-logs/meson-log.txt
+          if-no-files-found: error
