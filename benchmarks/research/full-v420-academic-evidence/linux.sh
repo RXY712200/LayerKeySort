@@ -8,7 +8,7 @@ curl --fail --location --retry 3 -o glib-2.90.1.tar.xz https://download.gnome.or
 echo '93c941aa17d5eb1d53fe838365f29a8b4e539c222a256d974ec8f30fc413e396  glib-2.90.1.tar.xz' | sha256sum --check
 tar -xf glib-2.90.1.tar.xz
 python3 -m venv tooling
-tooling/bin/pip install meson packaging
+tooling/bin/pip install meson==1.12.1 packaging==26.4
 tooling/bin/meson setup glib-build glib-2.90.1 --prefix="$root/build/native-glib" --libdir=lib --buildtype=release --wrap-mode=nofallback -Db_ndebug=true -Dglib_debug=disabled -Dtests=false -Dinstalled_tests=false -Ddocumentation=false -Dintrospection=disabled -Dman-pages=disabled -Dlibmount=disabled -Dselinux=disabled -Dsysprof=disabled
 ninja -C glib-build -j 4
 ninja -C glib-build install
