@@ -1,0 +1,46 @@
+name: TSE expanded GLib Linux P1
+on:
+  push:
+    branches: [research/tse-expanded-glib-linux-p1-20261215]
+    paths:
+      - '.github/workflows/research-glib-linux-p1.yml'
+permissions:
+  contents: read
+jobs:
+  native-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Native build prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y ninja-build pkg-config libffi-dev libpcre2-dev zlib1g-dev gettext python3-venv
+      - name: Capture host and package provenance
+        run: |
+          mkdir -p build/glib-overall-linux-results
+          out=build/glib-overall-linux-results
+          uname -a > "$out/uname.txt"
+          cat /etc/os-release > "$out/os-release.txt"
+          dpkg-query -W > "$out/dpkg-versions.txt"
+          gcc --version > "$out/gcc-version.txt"
+          printf 'ImageOS=%s\nImageVersion=%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" > "$out/runner-image.txt"
+      - name: Build actual GLib and execute original campaign
+        run: bash benchmarks/research/full-v420-academic-evidence/linux.sh
+      - name: Record exact sources and tools
+        if: always()
+        run: |
+          out=build/glib-overall-linux-results
+          mkdir -p "$out"
+          cp benchmarks/research/full-v420-academic-evidence/{benchmark.c,run.py,linux.sh} "$out/"
+          if test -x build/glib-overall-deps/tooling/bin/pip; then
+            build/glib-overall-deps/tooling/bin/pip freeze > "$out/tooling-versions.txt"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-glib-linux-p1
+          path: |
+            build/glib-overall-linux-results/
+            build/glib-overall-deps/glib-build/meson-logs/meson-log.txt
+          if-no-files-found: error
