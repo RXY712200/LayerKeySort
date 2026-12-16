@@ -1,0 +1,68 @@
+name: TSE expanded GLib Linux P3
+on:
+  push:
+    branches: [research/tse-expanded-glib-linux-p3-20261216]
+    paths: ['.github/workflows/research-glib-linux-p3.yml']
+permissions:
+  contents: read
+jobs:
+  native-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate registered seeds and unchanged production sources
+        run: |
+          set -euo pipefail
+          src=benchmarks/research/full-v420-academic-evidence
+          git diff --exit-code f751e1ee2afd682874281d6dc495969f9eca49eb -- src include cmake/ProductionSources.cmake
+          git diff --exit-code 05545689595def4cefb4bd64cbb37fdb0811c95e -- "$src/benchmark.c" "$src/run.py"
+          python3 -m py_compile "$src/run_seeds_p3.py"
+          bash -n "$src/linux_seeds_p3.sh"
+          python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); s=j["seeds"]; assert len(s)==len(set(s))==100 and all(0<int(x,16)<2**64 for x in s) and not set(s)&set(j["historical_seeds"]); assert len(s[25*int(sys.argv[2]):25*(int(sys.argv[2])+1)])==25' "$src/seeds_p3.json" "$SHARD"
+      - name: Native build prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y ninja-build pkg-config libffi-dev libpcre2-dev zlib1g-dev gettext python3-venv
+      - name: Capture host, protocol, and actual sources
+        run: |
+          set -euo pipefail
+          out="build/glib-overall-linux-p3-results-$SHARD"
+          mkdir -p "$out"
+          uname -a > "$out/uname.txt"
+          cat /etc/os-release > "$out/os-release.txt"
+          dpkg-query -W > "$out/dpkg-versions.txt"
+          gcc --version > "$out/gcc-version.txt"
+          python3 --version > "$out/python-version.txt"
+          printf 'ImageOS=%s\nImageVersion=%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" > "$out/runner-image.txt"
+          cp benchmarks/research/full-v420-academic-evidence/{benchmark.c,run.py,run_seeds_p3.py,linux_seeds_p3.sh,seeds_p3.json} "$out/"
+          cp .github/workflows/research-glib-linux-p3.yml "$out/"
+      - name: Build actual GLib and execute registered seed shard
+        timeout-minutes: 330
+        run: bash benchmarks/research/full-v420-academic-evidence/linux_seeds_p3.sh "$SHARD"
+      - name: Preserve tool versions and checksum manifest
+        if: always()
+        run: |
+          set -euo pipefail
+          out="build/glib-overall-linux-p3-results-$SHARD"
+          mkdir -p "$out"
+          if test -x build/glib-overall-deps/tooling/bin/pip; then
+            build/glib-overall-deps/tooling/bin/pip freeze > "$out/tooling-versions.txt"
+          fi
+          if test -f build/glib-overall-deps/glib-build/meson-logs/meson-log.txt; then
+            cp build/glib-overall-deps/glib-build/meson-logs/meson-log.txt "$out/glib-meson-log.txt"
+          fi
+          (cd "$out" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-glib-linux-p3-shard-${{ matrix.shard }}
+          path: build/glib-overall-linux-p3-results-${{ matrix.shard }}/
+          if-no-files-found: error

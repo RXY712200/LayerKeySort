@@ -1,0 +1,2 @@
+ImageOS=ubuntu24
+ImageVersion=20261129.29.1
