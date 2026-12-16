@@ -1,0 +1,38 @@
+name: Preserve audited Linux P3 evidence
+on:
+  push:
+    branches: [research/tse-expanded-glib-linux-p3-20261216]
+    paths: ['.github/workflows/research-glib-linux-p3-archive.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Preserve four exact audited artifacts and all members
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=benchmarks/research/full-v420-academic-evidence/results/expanded-linux-p3
+          mkdir -p "$dest"
+          ids=(16956424006 16958401486 16955678702 16957337047)
+          hashes=(780a4d7cf4caa84ac1b456c31a59109d1e7913a0581dda1fa7c28c6f4d35db85 3f43827da02c995531f8dfa7ed89594a72b93218369141325eb54e777347ac92 772def61aafb726810521cfcaad7cd50572325776a00fa9a497a4ec6c0e3392e b5527e989369657a5a78bf2b290e96e5ef672ce6a7bbc91b70be2d24880962c1)
+          for i in 0 1 2 3; do
+            curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/RXY712200/LayerKeySort/actions/artifacts/${ids[$i]}/zip" -o "$dest/01c-p3-$i.zip"
+            echo "${hashes[$i]}  $dest/01c-p3-$i.zip" | sha256sum -c -
+            unzip -t "$dest/01c-p3-$i.zip"
+            unzip -q "$dest/01c-p3-$i.zip" -d "$dest/shard-$i"
+            (cd "$dest/shard-$i" && sha256sum -c SHA256SUMS.txt)
+          done
+          (cd "$dest" && find . -type f ! -path './SHA256SUMS.txt' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$dest"
+          git commit -m "research: preserve four audited Linux P3 archives and all original files"
+          git push origin HEAD:refs/heads/research/tse-expanded-glib-linux-p3-20261216
